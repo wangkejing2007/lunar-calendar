@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>公曆轉農曆轉換器</title>
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lunar Javascript Library -->
+    <script src="https://cdn.jsdelivr.net/npm/lunar-javascript@1.6.12/lunar.min.js"></script>
+    <style>
+        /* 自定義字體設定，優先使用襯線體呈現傳統質感 */
+        .font-serif-tc {
+            font-family: "Noto Serif TC", "Noto Serif CJK JP", "Songti TC", serif;
+        }
+        
+        /* 背景紋理 */
+        body {
+            background-color: #fdfbf7;
+            background-image: radial-gradient(#e5e7eb 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .card-shadow {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        }
+        
+        /* 針對 Date Input 的客製化，讓文字在各瀏覽器垂直居中更好看 */
+        input[type="date"] {
+            display: block;
+            -webkit-appearance: none;
+            min-height: 3.5rem;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex items-center justify-center p-4 text-gray-800">
+
+    <!-- Updated: border-4 border-gray-200 (Thicker outer frame) -->
+    <div class="max-w-md w-full bg-white rounded-2xl card-shadow overflow-hidden border-4 border-gray-200">
+        
+        <!-- Header -->
+        <div class="bg-red-800 p-6 text-center relative overflow-hidden">
+            <div class="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/cubes.png')]"></div>
+            <h1 class="text-4xl font-bold text-white tracking-widest relative z-10 font-serif-tc">萬年曆轉換</h1>
+            <!-- Updated subtitle: text-xl (larger), font-medium, mt-2 -->
+            <p class="text-red-200 text-xl font-medium mt-2 relative z-10">西元 ⇄ 農曆</p>
+        </div>
+
+        <!-- Input Section -->
+        <div class="p-6 space-y-2">
+            <div>
+                <label for="dateInput" class="block text-base font-bold text-gray-600 mb-2 text-center">請選擇西元日期</label>
+                <div class="relative">
+                    <!-- Updated Input: border-4 border-gray-300 (Thicker input frame) -->
+                    <input type="date" id="dateInput" 
+                        class="block w-full px-4 py-4 rounded-xl border-4 border-gray-300 focus:ring-4 focus:ring-red-100 focus:border-red-500 transition-all text-3xl font-bold text-center text-gray-800 font-sans shadow-sm tracking-wider cursor-pointer hover:border-red-400"
+                    >
+                </div>
+                <div class="mt-2 flex justify-center">
+                    <button id="setTodayBtn" class="px-4 py-1 rounded-full bg-red-50 text-red-600 hover:bg-red-100 hover:text-red-800 text-sm font-medium transition-colors">
+                        設為今天
+                    </button>
+                </div>
+            </div>
+
+            <!-- Updated: border-t-4 border-gray-200 (Thicker divider) -->
+            <hr class="border-t-4 border-gray-200 my-2">
+
+            <!-- Result Section -->
+            <!-- Updated: border-4 border-red-200 (Thicker result card frame) -->
+            <div id="resultCard" class="bg-red-50 rounded-xl p-6 text-center border-4 border-red-200 transition-all duration-300 opacity-0 translate-y-2">
+                
+                <!-- Unified Date Display (Year, Month, Day same size) -->
+                <div class="flex flex-col items-center justify-center space-y-2 mt-1 mb-6 font-serif-tc">
+                    
+                    <!-- Year Row -->
+                    <div class="flex items-center gap-2 text-red-800 opacity-90">
+                        <span id="lunarYearGanZhi" class="text-4xl font-bold">--</span>
+                        <span class="text-4xl font-bold">年</span>
+                        <span id="lunarZodiac" class="text-4xl font-bold">--</span>
+                    </div>
+
+                    <!-- Month Day Row -->
+                    <div class="flex items-center gap-3 text-red-600">
+                        <div id="lunarMonth" class="text-4xl font-bold">--月</div>
+                        <div id="lunarDay" class="text-4xl font-bold">--</div>
+                    </div>
+
+                </div>
+
+                <!-- Footer / Solar Terms -->
+                <!-- Updated: border-t-4 border-red-200 (Thicker footer divider) -->
+                <div class="mt-6 pt-4 border-t-4 border-red-200">
+                    <p class="text-sm text-gray-500 uppercase tracking-wide mb-2">節氣 (Solar Term)</p>
+                    <p id="solarTerm" class="text-4xl font-bold text-red-800 font-serif-tc">無</p>
+                </div>
+                
+                <!-- Extra Info: Full Date String -->
+                <div class="mt-4 text-xs text-gray-400 bg-white/50 py-1 px-2 rounded-full inline-block">
+                    <span id="fullLunarStr"></span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            const dateInput = document.getElementById('dateInput');
+            const setTodayBtn = document.getElementById('setTodayBtn');
+            const resultCard = document.getElementById('resultCard');
+            
+            // Elements to update
+            const elYearGanZhi = document.getElementById('lunarYearGanZhi');
+            const elZodiac = document.getElementById('lunarZodiac');
+            const elMonth = document.getElementById('lunarMonth');
+            const elDay = document.getElementById('lunarDay');
+            const elTerm = document.getElementById('solarTerm');
+            const elFullStr = document.getElementById('fullLunarStr');
+
+            // Set specific date or today
+            const setDate = (date) => {
+                const yyyy = date.getFullYear();
+                const mm = String(date.getMonth() + 1).padStart(2, '0');
+                const dd = String(date.getDate()).padStart(2, '0');
+                dateInput.value = `${yyyy}-${mm}-${dd}`;
+                convertDate(date);
+            };
+
+            // Main conversion logic
+            const convertDate = (dateObj) => {
+                if (!dateObj || isNaN(dateObj.getTime())) return;
+
+                try {
+                    // Use Solar to create object, then convert to Lunar
+                    // Library: lunar-javascript
+                    const solar = Solar.fromYmd(
+                        dateObj.getFullYear(),
+                        dateObj.getMonth() + 1,
+                        dateObj.getDate()
+                    );
+                    const lunar = solar.getLunar();
+
+                    // Update UI
+                    // 歲次 (例如：癸卯)
+                    elYearGanZhi.textContent = lunar.getYearInGanZhi();
+                    
+                    // 生肖 (例如：兔)
+                    elZodiac.textContent = lunar.getYearShengXiao();
+                    
+                    // 月份處理 (修正錯誤)
+                    // 舊方法 lunar.isLeap() 導致錯誤，改用解析字串的方式來獲取正確的月份顯示(含"閏"字)
+                    // lunar.toString() 通常回傳格式為 "二〇二三年閏二月初二"
+                    const fullString = lunar.toString();
+                    const yearIndex = fullString.indexOf('年');
+                    const monthIndex = fullString.indexOf('月');
+                    
+                    if (yearIndex > -1 && monthIndex > -1) {
+                        // 取出 "年" 與 "月" 之間的文字，例如 "閏二" 或 "二"
+                        const monthText = fullString.substring(yearIndex + 1, monthIndex);
+                        elMonth.textContent = monthText + "月";
+                    } else {
+                        // 備用方案
+                        elMonth.textContent = lunar.getMonthInChinese() + "月";
+                    }
+
+                    // 日期 (例如：初一)
+                    elDay.textContent = lunar.getDayInChinese();
+
+                    // 節氣 (如果有)
+                    const jieQi = lunar.getJieQi();
+                    elTerm.textContent = jieQi ? jieQi : "非節氣日";
+
+                    // 完整字串
+                    elFullStr.textContent = `農曆 ${fullString}`;
+
+                    // Show card with animation
+                    resultCard.classList.remove('opacity-0', 'translate-y-2');
+                    
+                } catch (e) {
+                    console.error("Conversion error:", e);
+                    elFullStr.textContent = "轉換發生錯誤，請檢查日期範圍 (1900-2100)";
+                }
+            };
+
+            // Event Listeners
+            dateInput.addEventListener('change', (e) => {
+                const parts = e.target.value.split('-');
+                if (parts.length === 3) {
+                    const date = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
+                    convertDate(date);
+                }
+            });
+
+            setTodayBtn.addEventListener('click', () => {
+                setDate(new Date());
+            });
+
+            // Initialize with today
+            setDate(new Date());
+        });
+    </script>
+</body>
+</html>
